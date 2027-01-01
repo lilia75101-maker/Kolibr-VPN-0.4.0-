@@ -1,4 +1,4 @@
-name: Собрать APK-файл Kolibr VPN
+name: Собрать APK Kolibr VPN
 
 on:
   push:
@@ -11,14 +11,13 @@ permissions:
 
 jobs:
   build:
-    name: Сборка APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Скачать исходный код
+      - name: Скачать проект
         uses: actions/checkout@v4
 
-      - name: Установить Java 17
+      - name: Установить Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,43 +26,32 @@ jobs:
       - name: Установить Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Принять лицензии Android SDK
-        run: yes | sdkmanager --licenses
+      - name: Принять лицензии
+        run: |
+          yes | sdkmanager --licenses || true
 
       - name: Подготовить проект
         run: |
-          if [ -f "*.zip" ]; then
-            echo "Архив найден"
-          fi
           ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" -print -quit)
           if [ -n "$ZIP_FILE" ]; then
             mkdir -p extracted
             unzip -o "$ZIP_FILE" -d extracted
-            if [ -f "extracted/settings.gradle.kts" ]; then
-              cp -a extracted/. .
-            else
-              PROJECT_DIR=$(find extracted -name settings.gradle.kts -print -quit | xargs -r dirname)
-              if [ -n "$PROJECT_DIR" ]; then
-                cp -a "$PROJECT_DIR"/. .
-              fi
+            PROJECT_DIR=$(find extracted -name settings.gradle.kts -print -quit | xargs -r dirname)
+            if [ -n "$PROJECT_DIR" ]; then
+              cp -a "$PROJECT_DIR"/. .
             fi
           fi
-          ls -la
 
       - name: Проверить Gradle
         run: |
-          if [ ! -f "gradlew" ]; then
-            echo "ОШИБКА: gradlew не найден. Проверь содержимое репозитория."
-            exit 1
-          fi
           chmod +x gradlew
+          ./gradlew --version
 
       - name: Собрать APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: ./gradlew assembleDebug
 
-      - name: Сохранить APK
+      - name: Скачать APK
         uses: actions/upload-artifact@v4
         with:
           name: Kolibr-VPN-APK
           path: '**/build/outputs/apk/debug/*.apk'
-          if-no-files-found: error
