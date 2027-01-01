@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Скачать проект
+      - name: Скачать репозиторий
         uses: actions/checkout@v4
 
       - name: Установить Java 17
@@ -23,44 +23,41 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Распаковать Android-проект
+        run: |
+          mkdir -p extracted
+          unzip -o Kolibr-VPN-0.4.0-Design-Preview.zip -d extracted
+
+          GRADLE_FILE=$(find extracted -type f -name gradlew -print -quit)
+
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "ОШИБКА: gradlew отсутствует в архиве"
+            find extracted -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Найден проект: $PROJECT_DIR"
+
       - name: Подготовить Android SDK
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager не найден"
-            exit 1
-          fi
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Распаковать проект
-        run: |
-          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" -print -quit)
-          if [ -n "$ZIP_FILE" ]; then
-            mkdir -p extracted
-            unzip -o "$ZIP_FILE" -d extracted
-            PROJECT_DIR=$(find extracted -name settings.gradle.kts -print -quit | xargs -r dirname)
-            if [ -n "$PROJECT_DIR" ]; then
-              cp -a "$PROJECT_DIR"/. .
-            fi
-          fi
-
-      - name: Проверить Gradle
-        run: |
-          if [ ! -f gradlew ]; then
-            echo "Файл gradlew не найден!"
-            exit 1
-          fi
-          chmod +x gradlew
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
       - name: Собрать APK
-        run: ./gradlew assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+        working-directory: ${{ env.PROJECT_DIR }}
 
       - name: Сохранить APK
         uses: actions/upload-artifact@v4
         with:
           name: Kolibr-VPN-APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: extracted/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
