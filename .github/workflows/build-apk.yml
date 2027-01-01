@@ -17,20 +17,25 @@ jobs:
       - name: Скачать проект
         uses: actions/checkout@v4
 
-      - name: Установить Java
+      - name: Установить Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Установить Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Принять лицензии
+      - name: Подготовить Android SDK
         run: |
-          yes | sdkmanager --licenses || true
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager не найден"
+            exit 1
+          fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Подготовить проект
+      - name: Распаковать проект
         run: |
           ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" -print -quit)
           if [ -n "$ZIP_FILE" ]; then
@@ -44,14 +49,18 @@ jobs:
 
       - name: Проверить Gradle
         run: |
+          if [ ! -f gradlew ]; then
+            echo "Файл gradlew не найден!"
+            exit 1
+          fi
           chmod +x gradlew
-          ./gradlew --version
 
       - name: Собрать APK
         run: ./gradlew assembleDebug
 
-      - name: Скачать APK
+      - name: Сохранить APK
         uses: actions/upload-artifact@v4
         with:
           name: Kolibr-VPN-APK
           path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
